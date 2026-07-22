@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mark Attendance — Attendance System</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="navbar__inner">
+      <a href="/" class="navbar__brand">
+        <span>Attendance<span class="navbar__title-accent">System</span></span>
+      </a>
+      <div>
+        <a class="btn" href="/">← Back to Dashboard</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="panel">
+      <div class="panel__header">
+        <h1 class="panel__title">Mark Attendance</h1>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label for="att-date" style="font-weight:600; font-size:14px;">Date:</label>
+          <input type="date" id="att-date" class="form-group__input" style="width:auto;" />
+        </div>
+      </div>
+
+      <div id="att-container">
+        <p style="color:#6b7280; padding:24px; text-align:center;">Loading students…</p>
+      </div>
+
+      <div style="margin-top:16px; display:flex; gap:8px;">
+        <button class="btn btn--primary" id="save-btn" onclick="saveAttendance()">Save Attendance</button>
+        <button class="btn" onclick="markAll('present')">All Present</button>
+        <button class="btn" onclick="markAll('absent')">All Absent</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    &copy; 2026 Student Attendance System — Built with Express &amp; PostgreSQL
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/app.js"></script>
+  <script>
+    let attendanceData = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const dateInput = document.getElementById('att-date');
+      dateInput.value = new Date().toISOString().slice(0, 10);
+      loadAttendanceForm(dateInput.value);
+
+      dateInput.addEventListener('change', () => {
+        loadAttendanceForm(dateInput.value);
+      });
+    });
+
+    async function loadAttendanceForm(date) {
+      const container = document.getElementById('att-container');
+      try {
+        const res = await fetch(`/api/attendance?date=${date}`);
+        if (!res.ok) throw new Error('Failed to load');
+        const data = await res.json();
+        attendanceData = data.records;
+
+        if (attendanceData.length === 0) {
+          container.innerHTML = '<div style="text-align:center; padding:24px; color:#6b7280;">No students found. Add students first.</div>';
+          return;
+        }
+
+        let html = `
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Name</th>
+                  <th>Department</th>
+                  <th>Year</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>`;
+
+        attendanceData.forEach((r, i) => {
+          const currentStatus = r.status || '';
+          html += `
+                <tr>
+                  <td>${i + 1}</td>
+                  <td><strong>${escapeHtml(r.full_name)}</strong></td>
+                  <td>${escapeHtml(r.department)}</td>
+                  <td>${r.year_level}</td>
+                  <td>
+                    <div class="status-btns" data-sid="${r.student_id}">
+                      <button type="button" class="btn btn--sm ${currentStatus === 'present' ? 'btn--status-active btn--status-present' : ''}" onclick="setStatus(${r.student_id}, 'present', this)">Present</button>
+                      <button type="button" class="btn btn--sm ${currentStatus === 'absent' ? 'btn--status-active btn--status-absent' : ''}" onclick="setStatus(${r.student_id}, 'absent', this)">Absent</button>
+                      <button type="button" class="btn btn--sm ${currentStatus === 'late' ? 'btn--status-active btn--status-late' : ''}" onclick="setStatus(${r.student_id}, 'late', this)">Late</button>
+                    </div>
+                  </td>
+                </tr>`;
+        });
+
+        html += '</tbody></table></div>';
+        container.innerHTML = html;
+      } catch (err) {
+        container.innerHTML = `<p style="color:#dc2626; text-align:center; padding:24px;">${err.message}</p>`;
+      }
+    }
+
+    function setStatus(studentId, status, btn) {
+      const rec = attendanceData.find(r => r.student_id === studentId);
+      if (rec) rec.status = status;
+
+      // Update button styling
+      const parent = btn.parentElement;
+      parent.querySelectorAll('.btn').forEach(b => {
+        b.className = 'btn btn--sm';
+      });
+      btn.classList.add('btn--status-active');
+      btn.classList.add('btn--status-' + status);
+    }
+
+    function markAll(status) {
+      attendanceData.forEach(r => r.status = status);
+
+      document.querySelectorAll('.status-btns').forEach(group => {
+        group.querySelectorAll('.btn').forEach(b => {
+          b.className = 'btn btn--sm';
+          if (b.textContent.trim().toLowerCase() === status) {
+            b.classList.add('btn--status-active');
+            b.classList.add('btn--status-' + status);
+          }
+        });
+      });
+    }
+
+    async function saveAttendance() {
+      const date = document.getElementById('att-date').value;
+      const records = attendanceData
+        .filter(r => r.status)
+        .map(r => ({ student_id: r.student_id, status: r.status }));
+
+      if (records.length === 0) {
+        showToast('Please mark attendance for at least one student', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('save-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+
+      try {
+        const res = await fetch('/api/attendance/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date, records })
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Save failed');
+        }
+
+        showToast(`Attendance saved for ${records.length} students`, 'success');
+        setTimeout(() => { window.location.href = '/'; }, 1000);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Attendance';
+      }
+    }
+  </script>
+</body>
+</html>

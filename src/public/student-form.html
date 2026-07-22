@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add Student — Attendance System</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+  <!-- ── Navbar ──────────────────────────────────────────── -->
+  <nav class="navbar">
+    <div class="navbar__inner">
+      <a href="/" class="navbar__brand">
+        <span class="navbar__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </span>
+        <span>Attendance<span class="navbar__title-accent">System</span></span>
+      </a>
+      <div>
+        <a class="btn btn--ghost" href="/">← Back to Dashboard</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ── Form ────────────────────────────────────────────── -->
+  <main class="container container--slim">
+    <div class="form-card" id="form-card">
+      <h1 class="form-card__title" id="form-title">Add New Student</h1>
+      <p class="form-card__subtitle" id="form-subtitle">Fill in the details below to register a new student.</p>
+
+      <form id="student-form" class="form-grid" method="POST" action="/api/students">
+        <div class="form-group">
+          <label class="form-group__label" for="full_name">
+            <span class="form-group__label-icon">👤</span> Full Name
+          </label>
+          <input class="form-group__input" type="text" id="full_name" name="full_name"
+                 required maxlength="120" placeholder="e.g. John Doe" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-group__label" for="email">
+            <span class="form-group__label-icon">✉️</span> Email
+          </label>
+          <input class="form-group__input" type="email" id="email" name="email"
+                 required maxlength="160" placeholder="e.g. john@university.edu" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-group__label" for="phone">
+            <span class="form-group__label-icon">📞</span> Phone
+          </label>
+          <input class="form-group__input" type="text" id="phone" name="phone"
+                 required maxlength="30" placeholder="e.g. +91 98765 43210" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-group__label" for="department">
+            <span class="form-group__label-icon">🏢</span> Department
+          </label>
+          <input class="form-group__input" type="text" id="department" name="department"
+                 required maxlength="120" placeholder="e.g. Computer Science" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-group__label" for="year_level">
+            <span class="form-group__label-icon">📅</span> Year Level
+          </label>
+          <input class="form-group__input" type="number" id="year_level" name="year_level"
+                 required min="1" max="4" value="1" placeholder="1–4" />
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn--primary" type="submit" id="submit-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span id="submit-text">Create Student</span>
+          </button>
+          <a class="btn btn--ghost" href="/">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="footer">
+    &copy; 2026 Student Attendance System — Built with Express &amp; PostgreSQL
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/app.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const editId = params.get('edit');
+
+      if (editId) {
+        document.title = 'Edit Student — Attendance System';
+        document.getElementById('form-title').textContent = 'Edit Student';
+        document.getElementById('form-subtitle').textContent = 'Update the student details below.';
+        document.getElementById('submit-text').textContent = 'Update Student';
+
+        fetch(`/api/students/${editId}`)
+          .then(r => r.json())
+          .then(student => {
+            document.getElementById('full_name').value = student.full_name || '';
+            document.getElementById('email').value = student.email || '';
+            document.getElementById('phone').value = student.phone || '';
+            document.getElementById('department').value = student.department || '';
+            document.getElementById('year_level').value = student.year_level || 1;
+          })
+          .catch(() => showToast('Failed to load student data', 'error'));
+      }
+
+      document.getElementById('student-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const btn = document.getElementById('submit-btn');
+        const data = Object.fromEntries(new FormData(form));
+        data.year_level = Number(data.year_level);
+
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+
+        try {
+          const url = editId ? `/api/students/${editId}` : '/api/students';
+          const method = editId ? 'PUT' : 'POST';
+
+          const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+          });
+
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.error || 'Something went wrong');
+          }
+
+          window.location.href = '/';
+        } catch (err) {
+          showToast(err.message, 'error');
+          btn.disabled = false;
+          btn.style.opacity = '1';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
